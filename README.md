@@ -29,3 +29,31 @@ same guardrails either way. Sample data is fictional.
 In-memory fictional records, no database/auth/payment integration. Production
 would need persistent storage, real invoice ingestion, audit log storage,
 role-based clerk approval, and an evaluation set for model choices.
+
+## Connected to HR Policy RAG (`check_policy` tool)
+
+The agent can check company policy before deciding, using the
+[HR Policy RAG Assistant](https://github.com/12hurricane/hr-policy-rag-assistant)
+as a separate service — no policy text is copied into this repo.
+
+Flow with policy checking on:
+`read_invoice` → `find_order` → `compare` → **`check_policy`** →
+`create_draft` / `send_to_clerk`.
+
+`check_policy` POSTs an approval-limits/receipt question to the RAG's
+`/ask` endpoint (role `manager`) and stores the **cited** answer
+(document, section, version, excerpt) in memory/log for the clerk.
+Guardrail: a draft now requires amounts to match **and** a grounded,
+cited policy answer. If the RAG is unreachable or cannot cite a current
+policy, the invoice fails closed to a clerk — the model cannot skip the
+check. Note the sample RAG policies are fictional HR/expenses policies,
+so the citation is decision context, not a currency/limit calculation.
+
+Run both together:
+```bash
+# terminal 1: HR Policy RAG
+cd ../hr-policy-rag-assistant && uvicorn app.main:app --port 8000
+# terminal 2: this agent
+RAG_BASE_URL=http://127.0.0.1:8000 python demo.py
+```
+Without `RAG_BASE_URL`, the original offline flow runs unchanged.
